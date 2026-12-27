@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Put screenshots side by side in a grid, with a grey gap between them and no border.
 
-    python3 tools/sheet.py docs/screens.png 2 towers.png cells.png networks.png starlink.png
+    python3 tools/sheet.py docs/screens.png 3 towers.png cells.png networks.png 5g.png starlink.png
 
-The second argument is the number of columns. Each shot is brought to 320 x 240: a shot saved at
+The second argument is the number of columns. A short last row is centred. Each shot is brought to 320 x 240: a shot saved at
 a whole multiple of that size is cut back to it by taking every nth pixel.
 """
 import struct
@@ -57,7 +57,10 @@ def main():
     tw, th = cols * W + (cols - 1) * GAP, rows_n * H + (rows_n - 1) * GAP
     img = [[GREY] * tw for _ in range(th)]
     for n, px in enumerate(shots):
-        ox, oy = n % cols * (W + GAP), n // cols * (H + GAP)
+        row = n // cols
+        in_row = min(cols, len(shots) - row * cols)
+        ox = (cols - in_row) * (W + GAP) // 2 + n % cols * (W + GAP)
+        oy = row * (H + GAP)
         for y in range(H):
             img[oy + y][ox:ox + W] = px[y]
     raw = b"".join(b"\0" + b"".join(row) for row in img)
