@@ -169,6 +169,14 @@ static int64_t crystalChecked;               // when it was learned, or last hea
 static const int SWEEP = 6, AIMED = 8;       // snapshots a stop: to find cells, and at most to read them
 static const int AIM_US = 300;               // how far into an aimed snapshot the PSS should fall
 
+// A clear cell: from here, search only near its error.
+static void learnCrystal(const LteCell &c, int khz) {
+  if (c.quality <= 0.45f) return;
+  crystal = c.offsetHz / (khz / 1000.0f);
+  crystalKnown = true;
+  crystalChecked = seconds();
+}
+
 static void hear(std::vector<Heard> &heard, const Block &b, int khz, const LteCell &c) {
   const bool moves = &heard == &sky;
   // The sync signal is 0.93 MHz wide, and one bin of noise stands for 40 / 512 MHz, less the window's 1.5.
@@ -189,7 +197,8 @@ static void hear(std::vector<Heard> &heard, const Block &b, int khz, const LteCe
     h.quality += (c.snr - h.quality) / std::min(h.hits, 6);
     h.last = seconds();
     h.offsetHz = c.offsetHz;
-    if (!moves) crystal += 0.1f * (c.offsetHz / (khz / 1000.0f) - crystal);
+    if (!moves && crystalKnown) crystal += 0.1f * (c.offsetHz / (khz / 1000.0f) - crystal);
+    else if (!moves) learnCrystal(c, khz);   // known cells count too, or it is never learned again
     if (logging) ESP_LOGI(TAG, "%s %.1f MHz cell %d: %.1f dB, quality %.1f dB, %.1f ppm, heard %d times",
                           CARRIER_NAMES[b.carrier], khz / 1000.0f, c.id, strength, c.snr, c.offsetHz / (khz / 1000.0f), h.hits);
     return;
@@ -197,11 +206,7 @@ static void hear(std::vector<Heard> &heard, const Block &b, int khz, const LteCe
   if (heard.size() > 60)                     // forget the one unheard for longest
     heard.erase(std::min_element(heard.begin(), heard.end(), [](const Heard &a, const Heard &b) { return a.last < b.last; }));
   heard.push_back({&b, khz, c.id, strength, c.snr, read ? 2 : 1, seconds(), c.offsetHz, frame, c.info, frame, {}, 0});
-  if (!moves && !crystalKnown && c.quality > 0.45f) {   // a clear one: from here, search only near its error
-    crystal = c.offsetHz / (khz / 1000.0f);
-    crystalKnown = true;
-    crystalChecked = seconds();
-  }
+  if (!moves && !crystalKnown) learnCrystal(c, khz);
 }
 
 // The carrier the cell itself names, once that has been read, and until then the block's.
