@@ -2,9 +2,9 @@
 
 Compares Telstra, Optus and Vodafone where you are standing, on an M5Stack CoreS3: how strongly
 each one's towers reach you, roughly how busy they are, and which cells are in earshot. It only
-receives. It joins no network and reads nothing but what towers broadcast to every phone.
+receives, and reads nothing but what towers broadcast to every phone.
 
-![Cells heard, and Compare](docs/cells-towers.png)
+![Towers, and cells heard](docs/cells-towers.png)
 
 ![Networks and 5G](docs/networks-5g.png)
 
@@ -12,54 +12,51 @@ receives. It joins no network and reads nothing but what towers broadcast to eve
 
 ## How it works
 
-- **Compare** sweeps the blocks of spectrum each carrier uses, about 10 seconds a round. The
-  coloured bar is the strongest block, in dB above the noise. The yellow bar is how busy: the
-  share of time and spectrum carrying data, over the reference signals a tower always sends.
-- **Cells** lists each carrier's frequencies and strength first, then fills in the cells it hears:
-  ID, channel width in MHz and antenna ports. A cell sends its ID signal every 5 ms and a snapshot is
-  1 ms long, so six evenly spaced snapshots cover every moment. Once a cell is heard its timing is
-  known, so the next snapshot is aimed at the short message that gives the width and antennas.
-  That message carries a checksum, so what is shown was read correctly. A round takes about
-  5 seconds. Cells unheard for a minute go grey.
-- **Networks** (press Cells again) reads whose each 4G cell is from the cell itself: 505-01 is
-  Telstra, 505-02 Optus and 505-03 Vodafone, and a cell two of them share names both. It also gives
-  the area code, and the tower's number and sector. That message comes every 20 ms and lasts 1 ms, so
-  the snapshot is aimed at it. The carrier names on the Cells page then come from here, not the lists.
-- **5G** (press Cells once more) lists 5G cells in bands 1, 3 and 7. They send their ID only every
-  20 ms, and not always mid-channel, so each block takes 27 or 54 snapshots and a first round takes
-  minutes. It needs one 4G cell first, to learn the crystal's error. The carrier is from the lists.
-- **Starlink** (press Cells a fourth time) stays on the two 5 MHz carriers of Starlink's phone
-  service, 2622.5 and 2627.5 MHz, as a pass may last only 20 seconds. It graphs each one's level over
-  the last few minutes and logs every pass, naming the cell and network if it can decode them. A
-  signal it can't decode is logged only if it lasts, as phones and Wi-Fi close by make bursts. Shift
-  is how far off frequency it was, in kHz: a satellite's changes as it moves, a tower's doesn't. It is
-  only exact once Cells has heard a tower. Sydney, Melbourne and Brisbane have towers on the block too.
-- **Quality** is how far a cell stands above noise and every other tower on its frequency, in dB.
-  It says more than power about how well a phone would do: 13 and over is good (green), 0 to 13
-  fair (yellow), below 0 poor (red). On made-up signals from 0 to 20 dB it was within about 2 dB.
-  Cells near 0 are often missed, so weak ones can read a little high.
-- **The third button** changes place: Hobart, Sydney/Melbourne, Brisbane, Perth, Adelaide,
-  Canberra or Darwin. The frequencies are in `firmware/src/places.h`.
+- **Compare** sweeps the frequencies each carrier uses, which takes about 10 seconds. The
+  coloured bar is the carrier's strongest signal, in dB above the background noise. The yellow
+  bar is how busy it is: how much of the time and spectrum is carrying data, rather than just the
+  reference signals a tower always sends.
+- **Cells** first lists each carrier's frequencies and how strong they are, then adds the cells
+  it hears: each one's ID, channel width in MHz and number of antennas. The board listens in
+  1 ms snapshots, and a cell sends its ID every 5 ms, so six snapshots spread across 5 ms are
+  sure to catch it. Once it has a cell's timing, it times the next snapshot to catch the message
+  with the width and antennas. That message has a checksum, so anything shown was read
+  correctly. A round takes about 5 seconds, and cells not heard for a minute turn grey.
+- **Networks** (press Cells again) shows whose each 4G cell is, read from the cell itself:
+  505-01 is Telstra, 505-02 Optus and 505-03 Vodafone, and a cell shared by two carriers shows
+  both. It also shows the area code and the tower's number and sector. The message comes once
+  every 20 ms and lasts 1 ms, so the board times its snapshot to land on it. Once a cell has been
+  read, the Cells page uses this name instead of the licence list.
+- **5G** (press Cells once more) lists 5G cells in bands 1, 3 and 7. A 5G cell sends its ID only
+  once every 20 ms, and not always in the middle of its channel, so each block of spectrum takes
+  27 or 54 snapshots and the first round takes minutes. It needs to hear one 4G cell first, to
+  measure how far off the board's crystal is. The carrier name comes from the licence list.
+- **Starlink** (press Cells a fourth time) listens only on the two 5 MHz channels of Starlink's
+  phone service, 2622.5 and 2627.5 MHz, because a satellite may be in view for only 20 seconds.
+  It graphs each channel's level over the last few minutes and logs every pass, with the cell and
+  network if it can decode them. A signal it can't decode is logged only if it lasts, because
+  phones and Wi-Fi nearby make short bursts. Shift is how far off frequency the signal was, in
+  kHz: a satellite's shift changes as it moves, a tower's doesn't. Shift is only exact once Cells
+  has heard a tower. Sydney, Melbourne and Brisbane also have towers on these frequencies.
+- **Quality** is how far a cell stands above the noise and any other tower on the same
+  frequency, in dB. It's a better guide than power to how well a phone would work: 13 and over is
+  good (green), 0 to 13 fair (yellow) and below 0 poor (red). Cells near 0 are often missed, so
+  weak cells can read a little high.
+- **The third button** changes city: Hobart, Sydney/Melbourne, Brisbane, Perth, Adelaide,
+  Canberra or Darwin. Each city's frequencies are in `firmware/src/places.h`.
 
 ## What it can't tell you
 
 - Strength is relative, not calibrated dBm.
-- Networks has read real towers of all three carriers in Hobart. 5G has been checked on
-  made-up signals only.
-- Starlink has decoded three cells in Hobart, all on network 505-11, area 9003. Nothing in what they
-  send says "satellite": it is taken from the block having no towers there and the cells coming and going.
-- Busy is an estimate, from single milliseconds. It was checked against made-up signals, not a
-  real tower's figures.
-- It covers bands 1, 3 and 7 only, from 1831 to about 2750 MHz (ESP-SDR's measured limit for
-  the S3). The low bands that carry furthest (700, 850 and 900 MHz) and most 5G are out of reach.
-- A cell ID is the physical one, 0 to 503. Towers reuse them, and it isn't the tower's name.
-- Who owns what is from ACMA's
-  [register of licences](https://www.acma.gov.au/radiocomms-licence-data), 24 December 2026: both the
-  licences and the transmitters registered within 20 km of each capital. Only Hobart has been tried
-  on the air. The centre of Telstra's 2659.8 MHz carrier is from there and
-  [Gough Lui](https://goughlui.com/page/288/).
-- Carriers can share or swap spectrum without the licence changing, so a name is the holder's.
-- It goes by city, not state. Outside the capitals the blocks differ, so carriers may be mislabelled.
+- Nothing Starlink's cells send says "satellite". They're taken to be satellites because they
+  come and go, on frequencies no towers nearby use.
+- It covers bands 1, 3 and 7 only, from about 1.8 to 2.7 GHz. The low bands that reach furthest
+  (700, 850 and 900 MHz) and most 5G are out of reach.
+- The cell ID is the physical cell ID, 0 to 503. Towers reuse these numbers, so it doesn't
+  identify a tower.
+- Which carrier holds which frequencies comes from ACMA's
+  [register of licences](https://www.acma.gov.au/radiocomms-licence-data), as at 24 December 2026:
+  the licences, and the transmitters registered within 20 km of each capital.
 
 ## Run it
 
