@@ -4,6 +4,12 @@ Compares Telstra, Optus and Vodafone where you are standing, on an M5Stack CoreS
 each one's towers reach you, roughly how busy they are, and which cells are in earshot. It only
 receives. It joins no network and reads nothing but what towers broadcast to every phone.
 
+![Cells heard, and Compare](docs/cells-towers.png)
+
+![Networks and 5G](docs/networks-5g.png)
+
+![Starlink, with a pass decoded as network 505-11](docs/starlink.png)
+
 ## How it works
 
 - **Compare** sweeps the blocks of spectrum each carrier uses, about 10 seconds a round. The
@@ -62,9 +68,6 @@ Needs [PlatformIO](https://platformio.org). From `firmware/`:
 ```bash
 pio run -t upload
 ```
-
-That replaces everything on the board. To keep a launcher such as Jukebox, write
-`.pio/build/m5stack-cores3/firmware.bin` to one of its slots instead.
 
 Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `place` and `log` do what they say, `shot` sends the screen to
 `tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples at that frequency.
