@@ -50,8 +50,8 @@ receives. It joins no network and reads nothing but what towers broadcast to eve
   send says "satellite": it is taken from the block having no towers there and the cells coming and going.
 - Busy is an estimate, from single milliseconds. It was checked against made-up signals, not a
   real tower's figures.
-- It covers bands 1, 3 and 7 only, from 1831 to 2799 MHz. The low bands that carry furthest
-  (700, 850 and 900 MHz) and most 5G are out of reach.
+- It covers bands 1, 3 and 7 only, from 1831 to about 2750 MHz (ESP-SDR's measured limit for
+  the S3). The low bands that carry furthest (700, 850 and 900 MHz) and most 5G are out of reach.
 - A cell ID is the physical one, 0 to 503. Towers reuse them, and it isn't the tower's name.
 - Who owns what is from ACMA's
   [register of licences](https://www.acma.gov.au/radiocomms-licence-data), 24 December 2026: both the
@@ -74,11 +74,11 @@ Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `place` and `log`
 
 The tests in `test/` run on a computer. The command for each is at the top of the file.
 
-## Changing the ESP-IDF version
+## ESP-IDF version
 
-Don't, without checking. The receiver relies on private details of Espressif's PHY library, so
-`platformio.ini` pins ESP-IDF 5.5.5, whose ESP32-S3 PHY archives (`libphy`, `librftest`,
-`libbtbb`, `libbttestmode`, `librfate`) are byte for byte those ESP-SDR was written against.
+Keep ESP-IDF at 5.5.5, as set in `platformio.ini`. The receiver uses undocumented parts of
+Espressif's radio library, which can change between versions without notice, and 5.5.5 is the
+version ESP-SDR was written for. On another version it may build but not receive.
 
 ## Licence
 
