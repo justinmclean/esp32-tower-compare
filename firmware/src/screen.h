@@ -3,6 +3,7 @@
 #include <M5GFX.h>
 #include <vector>
 #include "network.h"
+#include "phones.h"
 #include "places.h"
 #include "starlink.h"
 
@@ -26,6 +27,8 @@ void screenNetworks(LovyanGFX &g, const char *place, const NetworkView *cells, i
 void screenFiveG(LovyanGFX &g, const char *place, const FiveGView *cells, int count, const char *status);
 // Levels are dB above noise, newest last, up to one a column of the screen.
 void screenStarlink(LovyanGFX &g, const char *place, const std::vector<float> levels[STARLINK_CARRIERS], float clear, const PassView *passes, int count, const char *status);
+// Phones nearby (phones_page.h) above the usual buttons.
+void screenPhones(LovyanGFX &g, const char *place, const PhoneActivity &p, uint32_t nowMs);
 Button screenButtonAt(int x, int y);
 // Lists longer than the screen scroll by dragging them. Back to the top, as on a new page.
 void screenScrollTop();

@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "phones_page.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -338,6 +339,11 @@ void screenStarlink(LovyanGFX &g, const char *place, const std::vector<float> le
     g.setTextColor(carrierOf(p.net, 0) == CARRIERS ? TFT_LIGHTGREY : colourOf(carrierOf(p.net, 0)), TFT_BLACK);
     g.drawString(s, heads[7], y);
   }
+}
+
+void screenPhones(LovyanGFX &g, const char *place, const PhoneActivity &p, uint32_t nowMs) {
+  drawFrame(g, "", "", place, CELLS);
+  drawPhones(g, p, nowMs);                    // the top 200 rows
 }
 
 Button screenButtonAt(int x, int y) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put screenshots side by side in a grid, with a grey gap between them and no border.
 
-    python3 tools/sheet.py docs/screens.png 3 towers.png cells.png networks.png 5g.png starlink.png
+    python3 tools/sheet.py docs/screens.png 3 towers.png cells.png networks.png 5g.png starlink.png phones.png
 
 The second argument is the number of columns. A short last row is centred. Each shot is brought to 320 x 240: a shot saved at
 a whole multiple of that size is cut back to it by taking every nth pixel.

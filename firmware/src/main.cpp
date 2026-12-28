@@ -5,10 +5,12 @@
 //
 // Compare sweeps the blocks each carrier holds here (places.h). Cells listens on the same
 // blocks for the sync signals of LTE cells (lte.h) and then reads whose they are (network.h).
-// Pressing Cells again shows that, again shows 5G cells (nr.h), and again watches for Starlink
-// (starlink.h). The screen is idle while the radio listens.
+// Pressing Cells again shows that, again shows 5G cells (nr.h), again watches for Starlink
+// (starlink.h), and again shows how busy phones nearby are (phones.h). The screen is idle while
+// the radio listens.
 //
-// Serial: "compare", "cells", "networks", "5g", "starlink", "place" and "log", and "shot" saves the screen (tools/screenshot.py).
+// Serial: "compare", "cells", "networks", "5g", "starlink", "phones", "place" and "log", and "shot" saves the
+// screen (tools/screenshot.py).
 #include <M5Unified.h>
 #include <cstring>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "lte.h"
 #include "network.h"
 #include "nr.h"
+#include "phones.h"
 #include "places.h"
 #include "receiver.h"
 #include "screen.h"
@@ -29,7 +32,7 @@
 
 static const char *TAG = "towers";
 static M5Canvas canvas(&M5.Display);
-enum Page { COMPARE_PAGE, CELLS_PAGE, NETWORKS_PAGE, FIVE_G_PAGE, STARLINK_PAGE };
+enum Page { COMPARE_PAGE, CELLS_PAGE, NETWORKS_PAGE, FIVE_G_PAGE, STARLINK_PAGE, PHONES_PAGE };
 static Page page;
 static bool logging;
 static int place;
@@ -526,6 +529,72 @@ static void starlinkRound() {
   }
 }
 
+// ---- phones nearby --------------------------------------------------------------------------
+// Hops across the phones' own frequencies (phones.h). It has its own fixed gain, the middle of the
+// range, as a gain that moves would look like bursts. The rest of the app's gain is put back after.
+static PhoneActivity phones;
+
+static PhoneCity phoneCityOf(int p) {
+  static const PhoneCity CITY[] = {PHONE_HOBART, PHONE_SYDNEY_MELBOURNE, PHONE_BRISBANE, PHONE_PERTH_ADELAIDE,
+                                   PHONE_PERTH_ADELAIDE, PHONE_CANBERRA, PHONE_DARWIN};
+  static_assert(sizeof CITY / sizeof CITY[0] == PLACE_COUNT, "a phone city for every place");
+  return CITY[p];
+}
+
+static void drawPhonesPage() {
+  screenPhones(canvas, PLACES[place].name, phones, esp_timer_get_time() / 1000);
+  canvas.pushSprite(0, 0);
+}
+
+static void drawRound(int mhz);
+
+static void phonesRound() {
+  static uint32_t power[SPECTRUM_BINS];
+  static float mean[SPECTRUM_BINS], db[SPECTRUM_BINS];
+  const int ffts = RECEIVER_MAX_SAMPLES / SPECTRUM_BINS;
+  const unsigned n = ffts * SPECTRUM_BINS;
+  const unsigned saved = gain;
+  receiver_gain_manual(receiver_gain_max() / 2);
+  phones.begin(phoneCityOf(place));
+  drawRound(phones.tuneMhz());
+  int64_t passStart = esp_timer_get_time();
+  int passes = 0;
+  while (!restart) {
+    const unsigned mhz = phones.tuneMhz();
+    receiver_tune(mhz);
+    bool fresh = true, first = true, next = false;
+    while (!next && !restart) {
+      M5.Display.waitDisplay();
+      const uint32_t *s = receiver_capture_at(n, RECEIVER_40_MSPS, 0, &capturedAt);
+      if (s && fresh) fresh = false;           // the first capture after a retune is thrown away
+      else if (s) {
+        // The whole 40 MHz in dB per bin, lowest first, before any smoothing.
+        bool clipped = false;
+        for (unsigned i = 0; i < n && !clipped; i++) clipped = std::max(abs(receiver_i(s[i])), abs(receiver_q(s[i]))) >= 511;
+        std::fill(mean, mean + SPECTRUM_BINS, 0.0f);
+        for (int f = 0; f < ffts; f++) {
+          spectrum_power(s + f * SPECTRUM_BINS, first, power);
+          first = false;
+          for (unsigned b = 0; b < SPECTRUM_BINS; b++) mean[b] += (float)power[b] / ffts;
+        }
+        for (unsigned b = 0; b < SPECTRUM_BINS; b++) db[b] = spectrum_dbfs(mean[b]);
+        next = phones.add(db, SPECTRUM_BINS, mhz, 40, esp_timer_get_time() / 1000, clipped);
+      }
+      poll();
+      vTaskDelay(1);
+    }
+    if (restart) break;
+    drawRound(phones.tuneMhz());               // once a hop, between captures
+    if (phones.passes() != passes) {
+      const int64_t now = esp_timer_get_time();
+      if (logging) ESP_LOGI(TAG, "phones: pass %d took %lld ms", phones.passes(), (now - passStart) / 1000);
+      passStart = now;
+      passes = phones.passes();
+    }
+  }
+  receiver_gain_manual(gain = saved);
+}
+
 static int shownMhz;                         // for drawing the page again after a scroll
 
 static void drawRound(int mhz) {
@@ -537,7 +606,8 @@ static void drawRound(int mhz) {
   else if (page == CELLS_PAGE) drawCells(mhz);
   else if (page == NETWORKS_PAGE) drawNetworks(mhz);
   else if (page == FIVE_G_PAGE) drawFiveG(mhz);
-  else drawStarlink(mhz);
+  else if (page == STARLINK_PAGE) drawStarlink(mhz);
+  else drawPhonesPage();
 }
 
 // ---- serial and touch -----------------------------------------------------------------------
@@ -580,7 +650,7 @@ static void press(Button b) {
     heard.clear();
     nrHeard.clear();
     nrBlock = nrPasses = 0;
-  } else if (b == CELLS) page = page == STARLINK_PAGE ? CELLS_PAGE : (Page)(page + 1);
+  } else if (b == CELLS) page = page == PHONES_PAGE ? CELLS_PAGE : (Page)(page + 1);
   else if (b == COMPARE && page != COMPARE_PAGE) page = COMPARE_PAGE;
   else return;
   restart = true;
@@ -595,6 +665,7 @@ static void command(const char *line) {
   else if (!strcmp(line, "networks")) page = NETWORKS_PAGE, restart = true;
   else if (!strcmp(line, "5g")) page = FIVE_G_PAGE, restart = true;
   else if (!strcmp(line, "starlink")) page = STARLINK_PAGE, restart = true;
+  else if (!strcmp(line, "phones")) page = PHONES_PAGE, restart = true;
   else if (!strcmp(line, "place")) press(PLACE);
 }
 
@@ -635,8 +706,8 @@ extern "C" void app_main() {
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   if (!canvas.createSprite(SCREEN_W, SCREEN_H) || !lteBegin()) fail("Not enough memory");
-  usePlace(0);
-  if (!receiver_init(centreOf(PLACES[0].blocks[0]))) fail("The radio did not start");
+  usePlace(1);                               // starts in Sydney/Melbourne
+  if (!receiver_init(centreOf(PLACES[place].blocks[0]))) fail("The radio did not start");
   if (!networkBegin() || !nrBegin()) fail("Not enough memory");   // last, to leave the radio its share
   gain = receiver_gain_max() * 3 / 4;
   receiver_gain_manual(gain);
@@ -644,6 +715,10 @@ extern "C" void app_main() {
   for (;;) {
     restart = false;
     poll();
+    if (page == PHONES_PAGE) {
+      phonesRound();
+      continue;
+    }
     drawRound(0);
     int64_t start = esp_timer_get_time();
     if (!measureNoise()) continue;

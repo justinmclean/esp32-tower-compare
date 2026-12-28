@@ -1,10 +1,10 @@
 # ESP32 Tower Compare
 
 Compares Telstra, Optus and Vodafone where you are standing, on an M5Stack CoreS3: how strongly
-each one's towers reach you, roughly how busy they are, and which cells are in earshot. It only
-receives, and reads nothing but what towers broadcast to every phone.
+each one's towers reach you, roughly how busy they are, which cells are in earshot, and how busy
+phones nearby are. It only receives, and reads nothing but what towers broadcast to every phone.
 
-![Towers, 4G cells, networks, 5G cells and a Starlink pass](docs/screens.png)
+![Towers, 4G cells, networks, 5G cells, a Starlink pass and phones nearby](docs/screens.png)
 
 ## How it works
 
@@ -34,11 +34,19 @@ receives, and reads nothing but what towers broadcast to every phone.
   far off frequency the signal was, in kHz: a satellite's shift changes as it moves, a tower's
   doesn't. Shift is only exact once Cells has heard a tower. Sydney, Melbourne and Brisbane also
   have towers on these frequencies.
+- **Phones nearby** (press Cells a fifth time) listens to phones instead of towers, on the
+  frequencies phones send on in bands 1 and 7. For each carrier it shows whether its phones are
+  quiet, sending some or busy, the latest burst's frequency, strength and age, and a graph of the
+  last few minutes, newest on the right. A pass over all seven steps takes about 2 seconds. It
+  learns the background first, at a fixed gain of its own. "2+ phones" means at least two were
+  sending in the same instant, seen twice in the last 10 passes. It is the fewest that explain
+  what was seen, not a total.
 - **Quality** is how far a cell stands above the noise and any other tower on the same frequency,
   in dB: 13 and over is good (green), 0 to 13 fair (yellow) and below 0 poor (red). Cells near 0
   are often missed, so weak cells can read a little high.
-- **The third button** changes city: Hobart, Sydney/Melbourne, Brisbane, Perth, Adelaide, Canberra
-  or Darwin. Each city's frequencies are in `firmware/src/places.h`.
+- **The third button** changes city. It starts at Sydney/Melbourne, then goes to Brisbane, Perth,
+  Adelaide, Canberra, Darwin and Hobart. Each city's frequencies are in `firmware/src/places.h`, and
+  the phones' own in `firmware/src/phones.cpp`.
 
 ## What it can't tell you
 
@@ -47,6 +55,9 @@ receives, and reads nothing but what towers broadcast to every phone.
   come and go, on frequencies no towers nearby use.
 - It covers bands 1, 3 and 7 only, from about 1.8 to 2.7 GHz. The low bands that reach furthest
   (700, 850 and 900 MHz) and most 5G are out of reach.
+- Phones nearby can't hear phones sending on band 3, the low bands or most 5G, or phones using
+  Wi-Fi. It never tells phones apart: it only sees that something is sending. A phone right next
+  to the board can overload it, and the page then warns that other carriers may show ghosts.
 - The cell ID is the physical cell ID, 0 to 503. Towers reuse these numbers, so it doesn't
   identify a tower.
 - Which carrier holds which frequencies comes from ACMA's
@@ -61,7 +72,7 @@ Needs [PlatformIO](https://platformio.org). From `firmware/`:
 pio run -t upload
 ```
 
-Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `place` and `log` do what they say, `shot` sends the screen to
+Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `phones`, `place` and `log` do what they say, `shot` sends the screen to
 `tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples at that frequency.
 
 The tests in `test/` run on a computer. The command for each is at the top of the file.
