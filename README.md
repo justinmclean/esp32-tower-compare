@@ -17,7 +17,9 @@ phones nearby are. It only receives, and reads nothing but what towers broadcast
   snapshots, and a cell sends its ID every 5 ms, so six snapshots spread across 5 ms catch it.
   Once it has a cell's timing, it times the next snapshot to catch the message with the width and
   antennas. That message has a checksum, so a misread is thrown away. Cells not heard for a minute
-  turn grey.
+  turn grey. Quality is how far a cell stands above the noise and any other tower on the same
+  frequency, in dB: 13 and over is good (green), 0 to 13 fair (yellow) and below 0 poor (red).
+  Cells near 0 are often missed, so weak cells can read a little high. The 5G page shows it too.
 - **Networks** (press Cells again) shows whose each 4G cell is, read from the cell itself: 505-01
   is Telstra, 505-02 Optus and 505-03 Vodafone, and a cell shared by two carriers shows both. It
   also shows the area code and the tower's number and sector. The message comes once every 20 ms
@@ -41,12 +43,10 @@ phones nearby are. It only receives, and reads nothing but what towers broadcast
   learns the background first, at a fixed gain of its own. "2+ phones" means at least two were
   sending in the same instant, seen twice in the last 10 passes. It is the fewest that explain
   what was seen, not a total.
-- **Quality** is how far a cell stands above the noise and any other tower on the same frequency,
-  in dB: 13 and over is good (green), 0 to 13 fair (yellow) and below 0 poor (red). Cells near 0
-  are often missed, so weak cells can read a little high.
-- **The third button** changes city. It starts at Sydney/Melbourne, then goes to Brisbane, Perth,
-  Adelaide, Canberra, Darwin and Hobart. Each city's frequencies are in `firmware/src/places.h`, and
-  the phones' own in `firmware/src/phones.cpp`.
+
+The third button changes city. It starts at Sydney/Melbourne, then goes to Brisbane, Perth,
+Adelaide, Canberra, Darwin and Hobart. Each city's frequencies are in `firmware/src/places.h`, and
+the phones' own in `firmware/src/phones.cpp`.
 
 ## What it can't tell you
 
