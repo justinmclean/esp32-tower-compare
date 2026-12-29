@@ -19,7 +19,7 @@ phones nearby are. It only receives, and reads nothing but what towers broadcast
   antennas. That message has a checksum, so a misread is thrown away. Cells not heard for a minute
   turn grey. Quality is how far a cell stands above the noise and any other tower on the same
   frequency, in dB: 13 and over is good (green), 0 to 13 fair (yellow) and below 0 poor (red).
-  Cells near 0 are often missed, so weak cells can read a little high. The 5G page shows it too.
+  Cells near 0 are often missed, so weak cells can read a little high.
 - **Networks** (press Cells again) shows whose each 4G cell is, read from the cell itself: 505-01
   is Telstra, 505-02 Optus and 505-03 Vodafone, and a cell shared by two carriers shows both. It
   also shows the area code and the tower's number and sector. The message comes once every 20 ms
@@ -28,7 +28,7 @@ phones nearby are. It only receives, and reads nothing but what towers broadcast
 - **5G** (press Cells once more) lists 5G cells in bands 1, 3 and 7. A 5G cell sends its ID only
   once every 20 ms, and not always in the middle of its channel, so each block of spectrum takes
   27 or 54 snapshots. It needs to hear one 4G cell first, to measure how far off the board's
-  crystal is. The carrier name comes from the licence list.
+  crystal is. The carrier name comes from the licence list. Quality is as on the Cells page.
 - **Starlink** (press Cells a fourth time) listens only on the two 5 MHz channels of Starlink's
   phone service, 2622.5 and 2627.5 MHz, because a satellite may be in view for only 20 seconds. It
   graphs each channel's level over the last few minutes and logs every pass, with the cell and
@@ -39,14 +39,16 @@ phones nearby are. It only receives, and reads nothing but what towers broadcast
 - **Phones nearby** (press Cells a fifth time) listens to phones instead of towers, on the
   frequencies phones send on in bands 1 and 7. For each carrier it shows whether its phones are
   quiet, sending some or busy, the latest burst's frequency, strength and age, and a graph of the
-  last few minutes, newest on the right. A pass over all seven steps takes about 2 seconds. It
-  learns the background first, at a fixed gain of its own. "2+ phones" means at least two were
-  sending in the same instant, seen twice in the last 10 passes. It is the fewest that explain
+  last few minutes, newest on the right. It listens on seven frequencies in turn, about 2 seconds
+  a pass, and takes a few seconds to learn the background first. "2+ phones" means at least two
+  were sending in the same instant, seen twice in the last 10 passes. It is the fewest that explain
   what was seen, not a total.
 
 The third button changes city. It starts at Sydney/Melbourne, then goes to Brisbane, Perth,
 Adelaide, Canberra, Darwin and Hobart. Each city's frequencies are in `firmware/src/places.h`, and
-the phones' own in `firmware/src/phones.cpp`.
+the frequencies phones send on are in `firmware/src/phones.cpp`. Which carrier holds which
+frequencies comes from ACMA's [register of licences](https://www.acma.gov.au/radiocomms-licence-data),
+as at 24 December 2026: the licences, and the transmitters registered within 20 km of each capital.
 
 ## What it can't tell you
 
@@ -60,9 +62,6 @@ the phones' own in `firmware/src/phones.cpp`.
   to the board can overload it, and the page then warns that other carriers may show ghosts.
 - The cell ID is the physical cell ID, 0 to 503. Towers reuse these numbers, so it doesn't
   identify a tower.
-- Which carrier holds which frequencies comes from ACMA's
-  [register of licences](https://www.acma.gov.au/radiocomms-licence-data), as at 24 December 2026:
-  the licences, and the transmitters registered within 20 km of each capital.
 
 ## Run it
 
@@ -72,8 +71,9 @@ Needs [PlatformIO](https://platformio.org). From `firmware/`:
 pio run -t upload
 ```
 
-Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `phones`, `place` and `log` do what they say, `shot` sends the screen to
-`tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples at that frequency.
+Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `phones`, `place` and `log` do what
+they say, `shot` sends the screen to `tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples
+at that frequency.
 
 The tests in `test/` run on a computer. The command for each is at the top of the file.
 
