@@ -81,6 +81,20 @@ Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `phones`, `place`
 they say, `shot` sends the screen to `tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples
 at that frequency.
 
+To follow a cell's shift through a whole pass, log the Starlink page and compare it with the
+satellites' orbits from [CelesTrak](https://celestrak.org). Hear a tower on Cells first, so the
+shifts are exact. Both tools need `pip install pyserial skyfield`.
+
+```bash
+python3 tools/starlink_log.py /dev/cu.usbmodem101 sydney.log
+python3 tools/starlink_orbits.py sydney.log -33.87 151.21
+```
+
+The first writes every line the board sends, with the time in UTC, until Ctrl-C. The second takes
+the latitude and longitude where you stood. For each pass it lists the satellites whose shift fits
+best, as it is and with only a share of it, since a satellite that corrects its frequency for the
+middle of its beam leaves only a share where you stand.
+
 The tests in `test/` run on a computer. The command for each is at the top of the file.
 
 ## ESP-IDF version

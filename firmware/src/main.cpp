@@ -186,6 +186,10 @@ static void hear(std::vector<Heard> &heard, const Block &b, int khz, const LteCe
   float strength = c.dbfs - (noise + 10 * log10f(0.93f / 40 * SPECTRUM_BINS / 1.5f));
   int64_t frame = capturedAt + (int64_t)c.at + (c.second ? 5000 : 0);
   bool read = c.info.mhz > 0;                // its check passed, so there is no doubt about this one
+  // Every reading of a satellite's shift, always, for tools/starlink_log.py and starlink_orbits.py.
+  if (moves)
+    ESP_LOGI(TAG, "sky: %.1f MHz cell %d, shift %.0f Hz, crystal %.2f ppm %s, %.1f dB", khz / 1000.0f, c.id,
+             c.offsetHz - crystal * khz / 1000, crystal, crystalKnown ? "known" : "guessed", strength);
   for (Heard &h : heard) {
     if (h.id != c.id || h.khz != khz) continue;
     h.frame = frame;
@@ -296,7 +300,7 @@ static void readNetwork(Heard &h, bool moves = false) {
     NetworkResult r = networkRead(samples, offset, c, &net);
     h.last = seconds();
     if (r == NETWORK_READ) h.net = net;
-    if (!logging) continue;
+    if (!logging && !(moves && r == NETWORK_READ)) continue;   // a satellite's network is always logged
     if (r == NETWORK_READ)
       ESP_LOGI(TAG, "%.1f MHz cell %d is %d-%0*d%s, area %d, tower %lu sector %lu", khz / 1000.0f, id, net.code[0].country, net.code[0].digits,
                net.code[0].network, net.count > 1 ? " and others" : "", net.area, (unsigned long)(net.cell >> 8), (unsigned long)(net.cell & 255));
