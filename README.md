@@ -78,22 +78,26 @@ pio run -t upload
 ```
 
 Over serial, `compare`, `cells`, `networks`, `5g`, `starlink`, `phones`, `place` and `log` do what
-they say, `shot` sends the screen to `tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples
-at that frequency.
+they say, `time` shows the clock, `dump` sends `starlink.log`, `shot` sends the screen to
+`tools/screenshot.py`, and `iq 2121` sends 1 ms of raw samples at that frequency.
 
-To follow a cell's shift through a whole pass, log the Starlink page and compare it with the
-satellites' orbits from [CelesTrak](https://celestrak.org). Hear a tower on Cells first, so the
-shifts are exact. Both tools need `pip install pyserial skyfield`.
+With an SD card in, the Starlink page saves every reading of a cell's shift and network to
+`starlink.log` on the card, with the time in UTC. Set the board's clock once first, and hear a tower
+on Cells before Starlink, so the shifts are exact. Until the clock is set, the page says so instead
+of saving. The tools need `pip install pyserial skyfield`.
 
 ```bash
-python3 tools/starlink_log.py /dev/cu.usbmodem101 sydney.log
-python3 tools/starlink_orbits.py sydney.log -33.87 151.21
+python3 tools/set_clock.py /dev/cu.usbmodem101
+python3 tools/get_log.py /dev/cu.usbmodem101 starlink.log
+python3 tools/starlink_orbits.py starlink.log -33.87 151.21
 ```
 
-The first writes every line the board sends, with the time in UTC, until Ctrl-C. The second takes
-the latitude and longitude where you stood. For each pass it lists the satellites whose shift fits
-best, as it is and with only a share of it, since a satellite that corrects its frequency for the
-middle of its beam leaves only a share where you stand.
+The clock holds local time, and the board stores how far that is from UTC, so run `set_clock.py`
+again when daylight saving changes. `get_log.py` copies the log off the card over USB, or take the
+card out. `starlink_orbits.py` takes the latitude and longitude where you stood and compares each
+pass with the satellites' orbits from [CelesTrak](https://celestrak.org). It lists the satellites
+whose shift fits best, as it is and with only a share of it, since a satellite that corrects its
+frequency for the middle of its beam leaves only a share where you stand.
 
 The tests in `test/` run on a computer. The command for each is at the top of the file.
 

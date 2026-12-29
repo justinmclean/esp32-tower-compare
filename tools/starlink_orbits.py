@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compares each cell's shift over a pass with the shift each Starlink satellite overhead would give.
 
-    python3 tools/starlink_orbits.py sydney.log -33.87 151.21 [--tle starlink.tle]
+    python3 tools/starlink_orbits.py starlink.log -33.87 151.21 [--tle starlink.tle]
 
-Reads a log from tools/starlink_log.py and the latitude and longitude where it was made. Needs
+Reads starlink.log from the SD card (tools/get_log.py) and the latitude and longitude. Needs
 skyfield (pip install skyfield). The orbits come from CelesTrak and are saved beside the log, so a
 second run needs no network; take them within a day or two of the log.
 

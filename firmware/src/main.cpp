@@ -12,18 +12,27 @@
 // Serial: "compare", "cells", "networks", "5g", "starlink", "phones", "place" and "log", and "shot" saves the
 // screen (tools/screenshot.py).
 #include <M5Unified.h>
+#include <sys/time.h>
+#include <unistd.h>
+#include <cstdarg>
 #include <cstring>
+#include <ctime>
 #include <vector>
 #include "activity.h"
+#include "driver/sdspi_host.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_vfs_fat.h"
 #include "lte.h"
+#include "nvs.h"
+#include "nvs_flash.h"
 #include "network.h"
 #include "nr.h"
 #include "phones.h"
 #include "places.h"
 #include "receiver.h"
+#include "sdmmc_cmd.h"
 #include "screen.h"
 #include "soc/soc.h"
 #include "soc/usb_serial_jtag_reg.h"
@@ -112,8 +121,111 @@ static void adjustGain() {                   // between rounds
 static BlockView blocks[16];
 static int blockCount;
 
+// ---- saving to the SD card -------------------------------------------------------------------
+// Starlink's readings go to starlink.log on the card, each line starting with the time in UTC, for
+// tools/starlink_orbits.py. The board's clock runs on its battery and, as birdsong keeps it, holds
+// local time. tools/set_clock.py sets it and stores how far local time is from UTC, here in NVS.
+static FILE *saved;                          // the log, or null with no card
+static bool clockSet;                        // the system time is UTC
+
+static void save(const char *fmt, ...) {
+  if (!saved || !clockSet) return;
+  timeval tv;
+  gettimeofday(&tv, nullptr);
+  tm t;
+  gmtime_r(&tv.tv_sec, &t);
+  char when[24];
+  strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", &t);
+  fprintf(saved, "%s.%03d+00:00 ", when, (int)(tv.tv_usec / 1000));
+  va_list ap;
+  va_start(ap, fmt);
+  vfprintf(saved, fmt, ap);
+  va_end(ap);
+  fputc('\n', saved);
+  fflush(saved);
+  fsync(fileno(saved));                      // the board may be switched off at any moment
+}
+
+// Seconds that local time is ahead of UTC, as set_clock.py last stored it.
+static bool readOffset(int32_t *offset) {
+  nvs_handle_t h;
+  if (nvs_open("towers", NVS_READONLY, &h) != ESP_OK) return false;
+  bool ok = nvs_get_i32(h, "utc_offset", offset) == ESP_OK;
+  nvs_close(h);
+  return ok;
+}
+
+// The clock counts whole seconds, so this waits for the next one to begin. With no TZ set, mktime
+// and gmtime treat the clock's local time as written.
+static void clockBegin() {
+  int32_t offset;
+  if (!M5.Rtc.isEnabled() || M5.Rtc.getVoltLow() || !readOffset(&offset)) return;
+  m5::rtc_datetime_t first = M5.Rtc.getDateTime(), now = first;
+  const int64_t until = esp_timer_get_time() + 1100000;
+  while (now.time.seconds == first.time.seconds && esp_timer_get_time() < until) {
+    vTaskDelay(1);
+    now = M5.Rtc.getDateTime();
+  }
+  if (now.date.year < 2026) return;
+  tm t = now.get_tm();
+  timeval tv = {mktime(&t) - offset, 0};
+  settimeofday(&tv, nullptr);
+  clockSet = true;
+}
+
+static void setClock(time_t utc, int32_t offset) {
+  nvs_handle_t h;
+  if (nvs_open("towers", NVS_READWRITE, &h) != ESP_OK) return;
+  bool ok = nvs_set_i32(h, "utc_offset", offset) == ESP_OK && nvs_commit(h) == ESP_OK;
+  nvs_close(h);
+  if (!ok) return;
+  timeval tv = {utc, 0};
+  settimeofday(&tv, nullptr);
+  const time_t local = utc + offset;
+  tm t;
+  gmtime_r(&local, &t);
+  M5.Rtc.setDateTime(&t);
+  clockSet = true;
+}
+
+// The card shares the screen's SPI bus, with its own chip select.
+static void sdBegin() {
+  sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+  host.slot = SPI2_HOST;
+  sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
+  dev.gpio_cs = (gpio_num_t)M5.getPin(m5::pin_name_t::sd_spi_cs);
+  dev.host_id = SPI2_HOST;
+  esp_vfs_fat_sdmmc_mount_config_t mount = {};
+  mount.max_files = 2;                       // the log, and a copy being sent
+  sdmmc_card_t *card;
+  if (esp_vfs_fat_sdspi_mount("/sd", &host, &dev, &mount, &card) == ESP_OK) saved = fopen("/sd/starlink.log", "a");
+}
+
+static void logClock() {
+  time_t now = time(nullptr);
+  tm t;
+  gmtime_r(&now, &t);
+  char when[24];
+  strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &t);
+  ESP_LOGI(TAG, "clock: %s%s, card: %s", clockSet ? when : "not set", clockSet ? " UTC" : "", saved ? "saving to starlink.log" : "none");
+}
+
+// Sends starlink.log over USB for tools/get_log.py, between DUMP and END lines.
+static void sendAll(const void *data, size_t n);
+static void dump() {
+  esp_log_level_set("*", ESP_LOG_NONE);      // a log line would land in the file
+  sendAll("DUMP\n", 5);
+  FILE *f = saved ? fopen("/sd/starlink.log", "r") : nullptr;
+  char s[256];
+  for (size_t n; f && (n = fread(s, 1, sizeof s, f)) > 0;) sendAll(s, n);
+  if (f) fclose(f);
+  sendAll("END\n", 4);
+  esp_log_level_set("*", ESP_LOG_INFO);
+}
+
 static void usePlace(int p) {
   place = p;
+  save("place: %s", PLACES[p].name);
   blockCount = PLACES[p].count;
   for (int i = 0; i < blockCount; i++) blocks[i] = {&PLACES[p].blocks[i], false, 0, 0};
 }
@@ -186,10 +298,14 @@ static void hear(std::vector<Heard> &heard, const Block &b, int khz, const LteCe
   float strength = c.dbfs - (noise + 10 * log10f(0.93f / 40 * SPECTRUM_BINS / 1.5f));
   int64_t frame = capturedAt + (int64_t)c.at + (c.second ? 5000 : 0);
   bool read = c.info.mhz > 0;                // its check passed, so there is no doubt about this one
-  // Every reading of a satellite's shift, always, for tools/starlink_log.py and starlink_orbits.py.
-  if (moves)
-    ESP_LOGI(TAG, "sky: %.1f MHz cell %d, shift %.0f Hz, crystal %.2f ppm %s, %.1f dB", khz / 1000.0f, c.id,
+  // Every reading of a satellite's shift, always, on serial and the card, for tools/starlink_orbits.py.
+  if (moves) {
+    char s[96];
+    snprintf(s, sizeof s, "sky: %.1f MHz cell %d, shift %.0f Hz, crystal %.2f ppm %s, %.1f dB", khz / 1000.0f, c.id,
              c.offsetHz - crystal * khz / 1000, crystal, crystalKnown ? "known" : "guessed", strength);
+    ESP_LOGI(TAG, "%s", s);
+    save("%s", s);
+  }
   for (Heard &h : heard) {
     if (h.id != c.id || h.khz != khz) continue;
     h.frame = frame;
@@ -301,10 +417,13 @@ static void readNetwork(Heard &h, bool moves = false) {
     h.last = seconds();
     if (r == NETWORK_READ) h.net = net;
     if (!logging && !(moves && r == NETWORK_READ)) continue;   // a satellite's network is always logged
-    if (r == NETWORK_READ)
-      ESP_LOGI(TAG, "%.1f MHz cell %d is %d-%0*d%s, area %d, tower %lu sector %lu", khz / 1000.0f, id, net.code[0].country, net.code[0].digits,
+    if (r == NETWORK_READ) {
+      char s[96];
+      snprintf(s, sizeof s, "%.1f MHz cell %d is %d-%0*d%s, area %d, tower %lu sector %lu", khz / 1000.0f, id, net.code[0].country, net.code[0].digits,
                net.code[0].network, net.count > 1 ? " and others" : "", net.area, (unsigned long)(net.cell >> 8), (unsigned long)(net.cell & 255));
-    else ESP_LOGI(TAG, "%.1f MHz cell %d: %s, PSS at %.0f us", khz / 1000.0f, id, r == NETWORK_HALF ? "found the message but could not read it" : "no message found", c.at);
+      ESP_LOGI(TAG, "%s", s);
+      if (moves) save("%s", s);
+    } else ESP_LOGI(TAG, "%.1f MHz cell %d: %s, PSS at %.0f us", khz / 1000.0f, id, r == NETWORK_HALF ? "found the message but could not read it" : "no message found", c.at);
   }
 }
 
@@ -476,7 +595,9 @@ static void drawStarlink(int mhz) {
   }
   std::stable_partition(view.begin(), view.end(), [](const PassView &v) { return v.id >= 0; });
   char status[48];
-  if (!mhz) snprintf(status, sizeof status, "measuring noise");
+  if (!saved) snprintf(status, sizeof status, "no SD card");
+  else if (!clockSet) snprintf(status, sizeof status, "clock not set");
+  else if (!mhz) snprintf(status, sizeof status, "measuring noise");
   else snprintf(status, sizeof status, towersHere() ? "towers use this too" : "listening");
   screenStarlink(canvas, PLACES[place].name, skyLevels, SKY_CLEAR, view.data(), view.size(), status);
   canvas.pushSprite(0, 0);
@@ -664,6 +785,14 @@ static void command(const char *line) {
   if (!strcmp(line, "shot")) screenshot();
   else if (!strncmp(line, "iq ", 3)) sendSamples(atoi(line + 3));
   else if (!strcmp(line, "log")) logging = !logging;
+  else if (!strncmp(line, "time ", 5)) {
+    long long utc = 0;
+    long offset = 0;
+    if (sscanf(line + 5, "%lld %ld", &utc, &offset) == 2) setClock(utc, offset);
+    save("clock set");
+    logClock();
+  } else if (!strcmp(line, "time")) logClock();
+  else if (!strcmp(line, "dump")) dump();
   else if (!strcmp(line, "compare")) press(COMPARE);
   else if (!strcmp(line, "cells")) page = CELLS_PAGE, restart = true;
   else if (!strcmp(line, "networks")) page = NETWORKS_PAGE, restart = true;
@@ -674,7 +803,7 @@ static void command(const char *line) {
 }
 
 static void poll() {
-  static char line[24];
+  static char line[40];
   static size_t len;
   char c;
   M5.update();
@@ -710,6 +839,10 @@ extern "C" void app_main() {
   canvas.setPsram(true);
   canvas.setColorDepth(16);
   if (!canvas.createSprite(SCREEN_W, SCREEN_H) || !lteBegin()) fail("Not enough memory");
+  nvs_flash_init();                          // the launcher's, shared by every app: never erased here
+  sdBegin();
+  clockBegin();
+  logClock();
   usePlace(1);                               // starts in Sydney/Melbourne
   if (!receiver_init(centreOf(PLACES[place].blocks[0]))) fail("The radio did not start");
   if (!networkBegin() || !nrBegin()) fail("Not enough memory");   // last, to leave the radio its share
