@@ -3,6 +3,8 @@
 Compares Telstra, Optus and Vodafone where you are standing, on an M5Stack CoreS3: how strongly
 each one's towers reach you, roughly how busy they are, which cells are in earshot, and how busy
 phones nearby are. It only receives, and reads nothing but what towers broadcast to every phone.
+Everything runs on the board: it captures, decodes the towers' messages and draws the results
+itself, with no computer or browser.
 
 ![Towers, 4G cells, networks, 5G cells, a Starlink pass and phones nearby](docs/screens.png)
 
