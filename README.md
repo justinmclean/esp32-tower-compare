@@ -37,7 +37,10 @@ itself, with no computer or browser.
   network if it can decode them. A signal it can't decode is logged only if it lasts. Shift is how
   far off frequency the signal was, in kHz: a satellite's shift changes as it moves, a tower's
   doesn't. Shift is only exact once Cells has heard a tower. Sydney, Melbourne and Brisbane also
-  have towers on these frequencies.
+  have towers on these frequencies, on one 10 MHz carrier with network 505-01. The satellites send
+  505-11 on 5 MHz carriers, so the two can still be told apart. Indoors in Hobart, where no towers
+  use these frequencies, it decoded several 505-11 cells, and outdoors in Sydney it logged eight
+  passes from six cells in about five minutes, all 505-11.
 - **Phones nearby** (press Cells a fifth time) listens to phones instead of towers, on the
   frequencies phones send on in bands 1 and 7. For each carrier it shows whether its phones are
   quiet, sending some or busy, the latest burst's frequency, strength and age, and a graph of the
@@ -56,7 +59,8 @@ as at 24 December 2026: the licences, and the transmitters registered within 20 
 
 - Strength is relative, not calibrated dBm.
 - Nothing Starlink's cells send says "satellite". They're taken to be satellites because they
-  come and go, on frequencies no towers nearby use.
+  send network 505-11 on 5 MHz carriers, where towers send 505-01, and they come and go with a
+  shift that changes.
 - It covers bands 1, 3 and 7 only, from about 1.8 to 2.7 GHz. The low bands that reach furthest
   (700, 850 and 900 MHz) and most 5G are out of reach.
 - Phones nearby can't hear phones sending on band 3, the low bands or most 5G, or phones using
