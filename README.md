@@ -95,9 +95,12 @@ python3 tools/starlink_orbits.py starlink.log -33.87 151.21
 The clock holds local time, and the board stores how far that is from UTC, so run `set_clock.py`
 again when daylight saving changes. `get_log.py` copies the log off the card over USB, or take the
 card out. `starlink_orbits.py` takes the latitude and longitude where you stood and compares each
-pass with the satellites' orbits from [CelesTrak](https://celestrak.org). It lists the satellites
-whose shift fits best, as it is and with only a share of it, since a satellite that corrects its
-frequency for the middle of its beam leaves only a share where you stand.
+pass with the satellites' orbits from [CelesTrak](https://celestrak.org). Where a cell's IDs were
+decoded, the number logged as "tower" is the satellite's own: it checks that STARLINK-<number> was in
+view all through the pass. In a log from Sydney, all 25 passes with an ID matched a direct-to-cell
+satellite 23 to 63° above the horizon. For passes without an ID it lists the satellites whose shift
+fits best, as it is and with only a share of it, since a satellite that corrects its frequency for
+the middle of its beam leaves only a share where you stand.
 
 The tests in `test/` run on a computer. The command for each is at the top of the file.
 

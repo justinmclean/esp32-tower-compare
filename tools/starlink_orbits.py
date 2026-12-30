@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares each cell's shift over a pass with the shift each Starlink satellite overhead would give.
+"""Checks each Starlink pass against the satellites overhead: by its ID, and by its shift.
 
     python3 tools/starlink_orbits.py starlink.log -33.87 151.21 [--tle starlink.tle]
 
@@ -7,7 +7,10 @@ Reads starlink.log from the SD card (tools/get_log.py) and the latitude and long
 skyfield (pip install skyfield). The orbits come from CelesTrak and are saved beside the log, so a
 second run needs no network; take them within a day or two of the log.
 
-A pass is one cell on one channel, with no gap over a minute. For each satellite in view all
+A pass is one cell on one channel, with no gap over a minute. Where the board decoded the cell's
+IDs, the number it logs as "tower" is the satellite's own number: STARLINK-<number> should be in
+view all through the pass. That check needs no crystal calibration, so it comes first, and the
+shift is only fitted for passes without an ID. For each satellite in view all
 through a pass it fits the shifts two ways: the satellite's own shift plus a constant (the board's
 crystal error left over), and a share of it plus a constant. A satellite that corrects its frequency
 for the middle of its beam leaves only a share of its shift where you stand, so the second fit
@@ -28,11 +31,11 @@ GAP = 60          # seconds without a reading that end a pass
 SHOW = 5          # satellites listed a pass
 
 SKY = re.compile(r"^(\S+) .*sky: ([\d.]+) MHz cell (\d+), shift (-?\d+) Hz, crystal (-?[\d.]+) ppm (\w+), (-?[\d.]+) dB")
-NET = re.compile(r"^(\S+) .*?([\d.]+) MHz cell (\d+) is (\d+-\d+)")
+NET = re.compile(r"^(\S+) .*?([\d.]+) MHz cell (\d+) is (\d+-\d+)(?:.*?tower (\d+) sector (\d+))?")
 
 
 def read_log(path):
-    readings, networks = [], {}
+    readings, networks = [], []
     for line in open(path, errors="replace"):
         m = SKY.search(line)
         if m:
@@ -41,7 +44,8 @@ def read_log(path):
             continue
         m = NET.search(line)
         if m:
-            networks[(float(m[2]), int(m[3]))] = m[4]
+            t = datetime.datetime.fromisoformat(m[1])
+            networks.append((t, float(m[2]), int(m[3]), m[4], m[5] and int(m[5]), m[6] and int(m[6])))
     return readings, networks
 
 
@@ -68,6 +72,20 @@ def orbits(log, given):
     lines = [l.rstrip() for l in open(path) if l.strip()]
     sats = [EarthSatellite(lines[i + 1], lines[i + 2], lines[i].strip(), ts) for i in range(0, len(lines) - 2, 3)]
     return ts, sats
+
+
+def decoded(networks, p):
+    """The network line for this pass: same channel and cell, within a minute of it."""
+    start, end = p[0][0], p[-1][0]
+    for t, mhz, cell, net, sat, sector in networks:
+        if (mhz, cell) == (p[0][1], p[0][2]) and (start - t).total_seconds() <= GAP and (t - end).total_seconds() <= GAP:
+            return net, sat, sector
+    return None, None, None
+
+
+def by_number(sats, number):
+    pattern = re.compile(rf"STARLINK-{number}(\s|$)")
+    return next((s for s in sats if pattern.match(s.name)), None)
 
 
 def fit(measured, predicted, scaled):
@@ -97,14 +115,29 @@ def main():
     epochs = [s.epoch.utc_datetime() for s in sats]
     newest = max(epochs)
 
+    with_id = in_view = 0
     for p in passes(readings):
         t0, mhz, cell = p[0][0], p[0][1], p[0][2]
         when = [r[0] for r in p]
         measured = np.array([r[3] for r in p])
         lasted = (when[-1] - t0).total_seconds()
-        net = networks.get((mhz, cell), "network not read")
+        net, number, sector = decoded(networks, p)
         print(f"\n{mhz} MHz cell {cell}, {t0:%Y-%m-%d %H:%M:%S} UTC for {lasted:.0f} s, {len(p)} readings, "
-              f"shift {measured.min() / 1000:+.1f} to {measured.max() / 1000:+.1f} kHz, {net}")
+              f"shift {measured.min() / 1000:+.1f} to {measured.max() / 1000:+.1f} kHz, {net or 'network not read'}")
+        if number:
+            with_id += 1
+            s = by_number(sats, number)
+            if not s:
+                print(f"  Its ID says satellite {number}, sector {sector}, but there is no STARLINK-{number} in the orbits.")
+            else:
+                alt = (s - here).at(ts.from_datetimes(when)).altaz()[0].degrees
+                if alt.min() > 0:
+                    in_view += 1
+                    print(f"  Its ID says {s.name}, sector {sector}: in view all through it, "
+                          f"at {alt.min():.0f} to {alt.max():.0f}° elevation. A match.")
+                    continue
+                print(f"  Its ID says {s.name}, sector {sector}, but that is at {alt.min():.0f} to {alt.max():.0f}° "
+                      f"elevation, not in view all through it. Checking the shift instead.")
         if not all(r[4] for r in p):
             print("  The crystal error was a guess for some readings: hear a tower on Cells first.")
         if abs((newest - t0).total_seconds()) > 3 * 86400:
@@ -146,6 +179,9 @@ def main():
             print(f"  {name:<16} elevation {alt.min():.0f} to {alt.max():.0f}°, its shift "
                   f"{predicted[0] / 1000:+.1f} to {predicted[-1] / 1000:+.1f} kHz: "
                   f"{plain / 1000:.2f} kHz off as is, {share / 1000:.2f} kHz off with {b:.2f} of it")
+
+    if with_id:
+        print(f"\n{with_id} passes had an ID; for {in_view} of them that satellite was in view all through the pass.")
 
 
 if __name__ == "__main__":
